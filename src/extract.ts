@@ -143,13 +143,22 @@ function routeName(fiber: Fiber): string | undefined {
   return undefined;
 }
 
+/** Adjustable controls (custom sliders, steppers) move by accessibility increment/decrement. */
+const isAdjustable = (p: any) => (p.accessibilityRole === 'adjustable' || p.role === 'slider' || p.role === 'adjustable') && isFn(p.onAccessibilityAction);
+
 function interactiveKind(fiber: Fiber): ElementKind | null {
-  if (fiber.tag === FiberTag.HostComponent || fiber.tag === FiberTag.HostText) return null;
+  if (fiber.tag === FiberTag.HostText) return null;
+  const p = fiber.memoizedProps;
+  // Custom sliders are often a plain View with an adjustable role and increment/decrement
+  // handlers, so this one check applies to host components too.
+  if (p && typeof p === 'object' && isAdjustable(p)) return 'slider';
+  if (fiber.tag === FiberTag.HostComponent) return null;
   const t = fiber.elementType;
   if (t === TextInput) return 'text_input';
-  const p = fiber.memoizedProps;
   if (!p || typeof p !== 'object') return null;
   if (t === Switch || (isFn(p.onValueChange) && typeof p.value === 'boolean')) return 'switch';
+  // Slider-style components (@react-native-community/slider and friends).
+  if (isFn(p.onValueChange) && typeof p.value === 'number') return 'slider';
   if (isFn(p.onPress) || isFn(p.onLongPress)) return 'button';
   return null;
 }
@@ -239,7 +248,7 @@ function visit(fiber: Fiber, state: WalkState, owner: Draft | null, onChain: boo
     const annotation = [...state.annotations].reverse().find(a => !a.used);
     if (annotation) annotation.used = true;
     const draft: Draft = { kind, fiber, props: fiber.memoizedProps, text: [], annotation };
-    if (kind === 'text_input' || kind === 'switch') {
+    if (kind === 'text_input' || kind === 'switch' || kind === 'slider') {
       draft.wrapperLabel = wrapperLabel(fiber);
       draft.precedingText = precedingText(fiber, state);
     }
@@ -283,6 +292,7 @@ const KIND_PREFIX: Record<ElementKind, string> = {
   button: 'btn',
   text_input: 'input',
   switch: 'switch',
+  slider: 'slider',
   custom_action: 'action',
 };
 
@@ -336,6 +346,22 @@ function toElement(d: Draft, maxLen: number): ScreenElement {
         checked: typeof p.value === 'boolean' ? p.value : undefined,
         handlerName: str(p.onValueChange?.name),
       };
+    case 'slider': {
+      const av = p.accessibilityValue ?? {};
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+      return {
+        ...base,
+        id: '',
+        label: truncate(a11yLabel ?? d.wrapperLabel ?? d.precedingText ?? testID ?? 'slider', maxLen)!,
+        actions: ['set_value'],
+        amount: num(p.value) ?? num(av.now),
+        min: num(p.minimumValue) ?? num(p.min) ?? num(av.min),
+        max: num(p.maximumValue) ?? num(p.max) ?? num(av.max),
+        step: num(p.step) && p.step > 0 ? p.step : undefined,
+        valueText: truncate(str(av.text), maxLen),
+        handlerName: str(p.onValueChange?.name) ?? str(p.onAccessibilityAction?.name),
+      };
+    }
     case 'custom_action':
       return {
         ...base,

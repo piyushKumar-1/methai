@@ -47,6 +47,12 @@ function describeElement(el: ScreenElement): string {
     case 'switch':
       parts.push(`switch ${q(el.label)} = ${el.checked === undefined ? 'unknown' : el.checked ? 'on' : 'off'}`);
       break;
+    case 'slider': {
+      parts.push(`slider ${q(el.label)} = ${el.amount === undefined ? 'unknown' : el.amount}`);
+      if (el.min !== undefined || el.max !== undefined) parts.push(`(range ${el.min ?? '?'}–${el.max ?? '?'}${el.step ? `, step ${el.step}` : ''})`);
+      if (el.valueText) parts.push(q(el.valueText));
+      break;
+    }
     case 'custom_action':
       parts.push(`action ${q(el.label)}`);
       if (el.parameters) parts.push(`args schema: ${JSON.stringify(el.parameters)}`);
@@ -216,6 +222,16 @@ export const SCREEN_TOOLS: ToolSpec[] = [
     },
   },
   {
+    name: 'set_slider',
+    description: 'Move a slider on the current screen to a value within its range (shown on the screen as "range min–max"). It snaps to the nearest position it allows.',
+    schema: {
+      type: 'object',
+      properties: { element_id: elementId, value: { type: 'number', description: 'The value to move it to.' } },
+      required: ['element_id', 'value'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: WAIT_TOOL,
     description:
       'Wait for the screen to finish loading after an action (search results, prices, a new page) and see it again. Returns as soon as it settles. Use it instead of guessing when what you need is not on screen yet or a spinner is showing.',
@@ -283,6 +299,11 @@ export function toolCallToAction(name: string, input: unknown): ScreenAction | {
       return { type: 'type', elementId, text: args.text, submit: args.submit === true };
     case 'toggle_switch':
       return { type: 'toggle', elementId, value: typeof args.value === 'boolean' ? args.value : undefined };
+    case 'set_slider': {
+      const value = typeof args.value === 'number' ? args.value : Number(args.value);
+      if (!Number.isFinite(value)) return { error: 'value (number) is required.' };
+      return { type: 'set_value', elementId, value };
+    }
     case 'run_screen_action':
       return { type: 'run', elementId, args: args.args && typeof args.args === 'object' ? args.args : {} };
     default:

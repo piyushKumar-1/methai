@@ -1,6 +1,6 @@
 import type { ElementEntry } from './extract';
 import { firstHostFiber, publicInstanceOf } from './fiber';
-import type { ActionResult, ScreenAction } from './types';
+import type { ActionResult, ScreenAction, ScreenElement } from './types';
 
 /** Just enough of a GestureResponderEvent for handlers that read or persist the event. */
 function syntheticPressEvent(entry: ElementEntry): any {
@@ -29,11 +29,64 @@ function syntheticPressEvent(entry: ElementEntry): any {
 
 const textEvent = (text: string) => ({ nativeEvent: { text, eventCount: 0, target: 0 }, persist() {}, preventDefault() {} });
 
+const frame = () => new Promise<void>(resolve => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => resolve()) : setTimeout(resolve, 16)));
+
+/** `value` kept inside the slider's range and on one of its steps. */
+export function snapToSlider(el: Pick<ScreenElement, 'min' | 'max' | 'step'>, value: number): number {
+  let v = value;
+  if (el.step && el.min !== undefined) v = el.min + Math.round((v - el.min) / el.step) * el.step;
+  if (el.min !== undefined) v = Math.max(el.min, v);
+  if (el.max !== undefined) v = Math.min(el.max, v);
+  return v;
+}
+
+/** Most increments an adjustable control gets before giving up (a 0–100 slider in steps of 1). */
+const MAX_STEPS = 100;
+
+/**
+ * Moves a slider. Slider-style components get `onValueChange` (then `onSlidingComplete`).
+ * Adjustable controls only understand increment/decrement, so they're stepped one at a time,
+ * re-reading the value after each, until they reach the target (or the nearest position past it).
+ */
+async function setSlider(entry: ElementEntry, value: number, reread?: () => ElementEntry | undefined): Promise<ActionResult> {
+  const p = entry.fiber.memoizedProps ?? {};
+  const target = snapToSlider(entry.element, value);
+  if (typeof p.onValueChange === 'function') {
+    await p.onValueChange(target);
+    await p.onSlidingComplete?.(target);
+    return { ok: true, result: `Set to ${target}.` };
+  }
+  let cur = entry;
+  for (let i = 0; i < MAX_STEPS; i++) {
+    const now = cur.element.amount;
+    if (now === undefined) return { ok: false, error: `"${entry.element.id}" doesn't report its value (accessibilityValue.now), so it can't be moved to a value.` };
+    if (now === target) return { ok: true, result: `Set to ${now}${cur.element.valueText ? ` (${cur.element.valueText})` : ''}.` };
+    const dir = target > now ? 'increment' : 'decrement';
+    await cur.fiber.memoizedProps?.onAccessibilityAction?.({ nativeEvent: { actionName: dir } });
+    // Wait for the re-render that shows the new value (up to ~20 frames on a slow device).
+    let fresh: ElementEntry | undefined;
+    for (let f = 0; f < 20; f++) {
+      await frame();
+      fresh = reread?.();
+      if (!fresh || fresh.element.amount !== now) break;
+    }
+    if (!fresh) return { ok: false, error: `"${entry.element.id}" is no longer on screen.` };
+    const moved = fresh.element.amount;
+    if (moved === undefined || moved === now) return { ok: false, error: `"${entry.element.id}" didn't move past ${now}.` };
+    if ((dir === 'increment' && moved > target) || (dir === 'decrement' && moved < target)) {
+      return { ok: true, result: `Moved to ${moved}, the closest position to ${target}.` };
+    }
+    cur = fresh;
+  }
+  return { ok: false, error: `Gave up after ${MAX_STEPS} steps.` };
+}
+
 /**
  * Performs `action` on `entry`, using the props of the *current* fiber so handlers see fresh
- * state. Returns once the handler (and any promise it returns) has settled.
+ * state. Returns once the handler (and any promise it returns) has settled. `reread` looks the
+ * element up again (after a re-render), for actions that take several steps.
  */
-export async function performAction(entry: ElementEntry, action: ScreenAction): Promise<ActionResult> {
+export async function performAction(entry: ElementEntry, action: ScreenAction, reread?: () => ElementEntry | undefined): Promise<ActionResult> {
   const { element, fiber } = entry;
   const p = fiber.memoizedProps ?? {};
   if (element.disabled) return { ok: false, error: `Element "${element.id}" is disabled.` };
@@ -63,6 +116,8 @@ export async function performAction(entry: ElementEntry, action: ScreenAction): 
         const next = action.value ?? !p.value;
         return { ok: true, result: await p.onValueChange(next) };
       }
+      case 'set_value':
+        return await setSlider(entry, action.value, reread);
       case 'run':
         return { ok: true, result: await p.onRun(action.args ?? {}) };
     }

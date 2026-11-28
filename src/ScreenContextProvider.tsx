@@ -178,7 +178,7 @@ export class ScreenContextController {
       return { ok: false, error: `No element "${action.elementId}" on screen. Available: ${ids.length ? ids.join(', ') : 'none'}.` };
     }
     await measureEntries([entry]); // gives press events a realistic location
-    const result = await performAction(entry, action);
+    const result = await performAction(entry, action, () => this.extract().entries.get(action.elementId));
     this.emit({ type: 'action', action, result });
     await nextFrame();
     // Wait for what the action set off (navigation, a request, a spinner) instead of a fixed delay,
