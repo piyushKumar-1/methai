@@ -4,7 +4,8 @@ Turns what is **live on screen** in a React Native app into LLM context — butt
 switches, visible text — and lets the LLM **press, type and toggle** them through tool calls.
 
 No per-component instrumentation needed: it walks React's fiber tree, so `Button`, `Pressable`,
-`TouchableOpacity`, `TextInput`, `Switch`, `<Text onPress>` and any custom component that takes
+`TouchableOpacity`, `TextInput`, `Switch`, `<Text onPress>`, sliders (a `Slider` with a numeric `value`, or
+any `adjustable` control with increment/decrement) and any custom component that takes
 `onPress` / `onValueChange` are picked up automatically. Optional annotations make it better.
 
 ```
@@ -109,7 +110,7 @@ valid ids, so the model can recover.
 
 ## LLM tools
 
-A fixed set of four tools (`press_element`, `type_text`, `toggle_switch`, `run_screen_action`). The
+A fixed set of tools (`press_element`, `type_text`, `toggle_switch`, `set_slider`, `run_screen_action`, plus `scroll` and `wait_for_screen`). The
 tools never change between turns, so prompt caching keeps working; element ids are checked when the
 tool runs.
 

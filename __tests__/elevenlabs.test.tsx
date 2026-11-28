@@ -64,10 +64,10 @@ function Shop() {
 
 test('client tools: ElevenLabs schema subset, args as JSON text', () => {
   const tools = elevenLabsClientTools();
-  expect(tools.map(t => t.name)).toEqual(['press_element', 'type_text', 'toggle_switch', 'wait_for_screen', 'scroll', 'run_screen_action']);
+  expect(tools.map(t => t.name)).toEqual(['press_element', 'type_text', 'toggle_switch', 'set_slider', 'wait_for_screen', 'scroll', 'run_screen_action']);
   expect(JSON.stringify(tools)).not.toContain('additionalProperties');
   expect(tools[0]).toMatchObject({ type: 'client', expects_response: true, parameters: { type: 'object', required: ['element_id'] } });
-  expect(tools[5].parameters.properties.args.type).toBe('string');
+  expect(tools.find(t => t.name === 'run_screen_action')!.parameters.properties.args.type).toBe('string');
 });
 
 test('ElevenLabs agent session: prompt + greeting, mic after greeting, client tool on the live screen, interruption, idle end', async () => {

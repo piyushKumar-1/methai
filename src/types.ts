@@ -1,6 +1,6 @@
-export type ElementKind = 'button' | 'text_input' | 'switch' | 'custom_action';
+export type ElementKind = 'button' | 'text_input' | 'switch' | 'slider' | 'custom_action';
 
-export type ActionType = 'press' | 'long_press' | 'type' | 'submit' | 'toggle' | 'run';
+export type ActionType = 'press' | 'long_press' | 'type' | 'submit' | 'toggle' | 'set_value' | 'run';
 
 export interface Bounds {
   x: number;
@@ -35,6 +35,16 @@ export interface ScreenElement {
 
   // switch
   checked?: boolean;
+
+  // slider
+  /** Current position. From `value` (Slider-style) or `accessibilityValue.now` (adjustable). */
+  amount?: number;
+  min?: number;
+  max?: number;
+  /** Increment between positions, when known (`step`). */
+  step?: number;
+  /** How the app says the value (`accessibilityValue.text`), e.g. "Leans slow and easy". */
+  valueText?: string;
 
   // custom_action
   /** JSON schema of the action's args. */
@@ -82,6 +92,8 @@ export type ScreenAction =
   | { type: 'type'; elementId: string; text: string; submit?: boolean }
   | { type: 'submit'; elementId: string }
   | { type: 'toggle'; elementId: string; value?: boolean }
+  /** Move a slider to `value` (clamped to its range, snapped to its step). */
+  | { type: 'set_value'; elementId: string; value: number }
   | { type: 'run'; elementId: string; args?: Record<string, unknown> };
 
 export interface ActionResult {
